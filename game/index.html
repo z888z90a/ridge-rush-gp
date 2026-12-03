@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ridge Rush GP — Top-Down Circuit Racer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #1d2b1a; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #game { display: block; width: 100vw; height: 100vh; }
+  .hidden { display: none !important; }
+
+  /* ---------- HUD (racing) ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; }
+  .panel { background: rgba(8, 12, 8, 0.62); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; backdrop-filter: blur(2px); }
+  #hudLeft { position: absolute; top: 14px; left: 14px; padding: 10px 14px; }
+  #lapLabel { font-size: 26px; font-weight: 800; letter-spacing: 1px; }
+  #timeLabel { font-size: 17px; font-weight: 600; opacity: 0.95; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #bestLapLabel { font-size: 12px; opacity: 0.8; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #hudRight { position: absolute; top: 14px; right: 14px; padding: 10px 14px; text-align: right; }
+  #posLabel { font-size: 34px; font-weight: 800; line-height: 1; color: #ffd23e; }
+  #speedLabel { font-size: 34px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  #speedUnit { font-size: 13px; opacity: 0.85; }
+  #minimap { position: absolute; right: 14px; bottom: 14px; width: 208px; height: 136px; }
+  #msg { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); font-size: 54px; font-weight: 900; letter-spacing: 4px; color: #ffd23e; text-shadow: 0 3px 0 rgba(0,0,0,0.45), 0 0 26px rgba(0,0,0,0.5); }
+  #countdown { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); text-align: center; }
+  #countLights { display: flex; gap: 18px; justify-content: center; }
+  .light { width: 54px; height: 54px; border-radius: 50%; background: #3a1512; border: 4px solid #222; }
+  .light.on { background: #ff2d1e; box-shadow: 0 0 24px #ff2d1e; }
+  .hudBtn { pointer-events: auto; position: absolute; top: 14px; background: rgba(8,12,8,0.62); color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
+  #pauseBtn { right: 155px; }
+  #muteBtn { right: 290px; }
+  .pedal { pointer-events: auto; position: absolute; bottom: 18px; width: 92px; height: 92px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); color: #fff; font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; touch-action: none; }
+  .pedal:active { filter: brightness(1.5); }
+  #pedalBrake { left: 18px; background: rgba(180, 40, 30, 0.55); }
+  #pedalGas { left: 126px; background: rgba(40, 140, 60, 0.55); }
+  #hint { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: 12px; opacity: 0.75; background: rgba(8,12,8,0.55); padding: 6px 10px; border-radius: 8px; }
+
+  /* ---------- Overlays (menu / pause / results) ---------- */
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(6, 10, 6, 0.55); color: #fff; }
+  .card { background: rgba(10, 16, 10, 0.88); border: 1px solid rgba(255,255,255,0.2); border-radius: 16px; padding: 34px 40px; max-width: 560px; width: calc(100vw - 48px); text-align: center; box-shadow: 0 18px 60px rgba(0,0,0,0.5); }
+  .card h1 { font-size: 46px; font-weight: 900; letter-spacing: 2px; color: #ffd23e; }
+  .card h1 span { color: #fff; }
+  .card h2 { font-size: 34px; font-weight: 800; margin-bottom: 6px; }
+  .tagline { font-size: 15px; opacity: 0.9; margin: 8px 0 18px; }
+  #bestLine { font-size: 14px; color: #ffd23e; margin-bottom: 18px; font-variant-numeric: tabular-nums; }
+  .bigBtn { display: inline-block; background: #e63b2e; color: #fff; border: none; border-radius: 10px; padding: 14px 38px; font-size: 20px; font-weight: 800; letter-spacing: 1px; cursor: pointer; margin: 6px; }
+  .bigBtn:hover { filter: brightness(1.15); }
+  .ghostBtn { display: inline-block; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.45); border-radius: 10px; padding: 12px 22px; font-size: 15px; font-weight: 700; cursor: pointer; margin: 6px; }
+  .ghostBtn:hover { background: rgba(255,255,255,0.12); }
+  .lapRow { margin: 4px 0 14px; font-size: 14px; }
+  .lapBtn { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 8px; padding: 8px 16px; font-size: 15px; font-weight: 700; cursor: pointer; margin: 0 4px; }
+  .lapBtn.active { background: #ffd23e; color: #222; border-color: #ffd23e; }
+  .controls { font-size: 13px; line-height: 1.9; opacity: 0.92; text-align: left; display: inline-block; margin-top: 10px; }
+  .controls b { color: #ffd23e; }
+  .fine { font-size: 12px; opacity: 0.65; margin-top: 16px; }
+  #resultsBody td { padding: 8px 14px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  #resultsBody tr.me td { color: #ffd23e; font-weight: 800; }
+  #resultsBody .dot { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+  #resultsTable { margin: 12px auto 6px; border-collapse: collapse; }
+  #resultsSub { font-size: 14px; opacity: 0.9; margin-top: 4px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- Racing HUD -->
+<div id="hud" class="hidden">
+  <div id="hudLeft" class="panel">
+    <div id="lapLabel">LAP 1/3</div>
+    <div id="timeLabel">0:00.000</div>
+    <div id="bestLapLabel">BEST LAP --:--.---</div>
+  </div>
+  <div id="hudRight" class="panel">
+    <div id="posLabel">4th</div>
+    <div><span id="speedLabel">0</span> <span id="speedUnit">km/h</span></div>
+  </div>
+  <button id="muteBtn" class="hudBtn">🔊 Sound on</button>
+  <button id="pauseBtn" class="hudBtn">⏸ Pause (P)</button>
+  <div id="msg" class="hidden"></div>
+  <div id="countdown" class="hidden"><div id="countLights"></div></div>
+  <canvas id="minimap" width="208" height="136"></canvas>
+  <div id="pedalBrake" class="pedal">BRAKE</div>
+  <div id="pedalGas" class="pedal">GAS</div>
+  <div id="hint">↑/W gas · ↓/S brake · ←/→ steer · Space handbrake · P pause · R restart · M mute</div>
+</div>
+
+<!-- Menu -->
+<div id="menu" class="overlay">
+  <div class="card">
+    <h1>RIDGE RUSH <span>GP</span></h1>
+    <p class="tagline">Four cars. One sunset circuit. Three laps to beat the field — brake late, drift the hairpin, own the final straight.</p>
+    <p id="bestLine">No race on record yet — set the first time.</p>
+    <div class="lapRow">Race length:
+      <button class="lapBtn" data-laps="1">1 lap</button>
+      <button class="lapBtn active" data-laps="3">3 laps</button>
+      <button class="lapBtn" data-laps="5">5 laps</button>
+    </div>
+    <button id="startBtn" class="bigBtn">▶ START RACE</button>
+    <div class="controls">
+      <b>Drive:</b> ↑ / W accelerate · ↓ / S brake &amp; reverse · ← → / A D steer · Space handbrake<br>
+      <b>Mouse:</b> hold the GAS / BRAKE pedals, click every button<br>
+      <b>Race:</b> P pause · R restart · M mute · checkpoints stop shortcuts · grass slows you down
+    </div>
+    <p class="fine">You are Comet #7 (red). Rivals: Falcon #12, Wasp #23, Vortex #44. Best times are saved on this computer.</p>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pauseOverlay" class="overlay hidden">
+  <div class="card">
+    <h2>Paused</h2>
+    <p class="tagline">Take a breath. The field is waiting.</p>
+    <button id="resumeBtn" class="bigBtn">Resume</button>
+    <button id="restartBtn" class="ghostBtn">Restart race</button>
+  </div>
+</div>
+
+<!-- Results -->
+<div id="results" class="overlay hidden">
+  <div class="card">
+    <h2 id="resultsTitle">Race Complete</h2>
+    <p id="resultsSub"></p>
+    <table id="resultsTable">
+      <tbody id="resultsBody"></tbody>
+    </table>
+    <button id="restartBtn2" class="bigBtn">Race again</button>
+    <button id="menuBtn2" class="ghostBtn">Main menu</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
